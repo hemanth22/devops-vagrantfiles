@@ -1,0 +1,92 @@
+---
+- name: Rockylinux Pre-requsite before Guest Virtual Box update
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Install kernel-devel
+      ansible.builtin.dnf:
+        name: kernel-devel
+        state: latest
+
+    - name: Install kernel-headers
+      ansible.builtin.dnf:
+        name: kernel-headers
+        state: latest
+
+    - name: Install gcc
+      ansible.builtin.dnf:
+        name: gcc
+        state: latest
+
+    - name: Install make
+      ansible.builtin.dnf:
+        name: make
+        state: latest
+
+    - name: Install perl
+      ansible.builtin.dnf:
+        name: perl
+        state: latest
+
+    - name: Install bzip2
+      ansible.builtin.dnf:
+        name: bzip2
+        state: latest
+
+    - name: Install elfutils-libelf-devel
+      ansible.builtin.dnf:
+        name: elfutils-libelf-devel
+        state: latest
+
+    - name: Install wget
+      ansible.builtin.dnf:
+        name: wget
+        state: latest
+
+    - name: Install binutils
+      ansible.builtin.dnf:
+        name: binutils
+        state: latest
+
+    - name: Install patch
+      ansible.builtin.dnf:
+        name: patch
+        state: latest
+
+    - name: Install libgomp
+      ansible.builtin.dnf:
+        name: libgomp
+        state: latest
+
+    - name: Install glibc-headers
+      ansible.builtin.dnf:
+        name: glibc-headers
+        state: latest
+
+    - name: Install glibc-devel
+      ansible.builtin.dnf:
+        name: glibc-devel
+        state: latest
+
+    - name: Check if required packages are installed
+      shell: |
+        rpm -q kernel-devel kernel-headers gcc make perl bzip2 elfutils-libelf-devel \
+               wget binutils patch libgomp glibc-headers glibc-devel
+      register: package_check
+      ignore_errors: true
+
+    - name: Debug installation status of all packages
+      debug:
+        msg: >
+          {% if package_check.rc == 0 %}
+          All packages are installed successfully.
+          {% else %}
+          Some packages failed to install. Details: {{ package_check.stdout }}
+          {% endif %}
+
+    - name: Install dnf update
+      ansible.builtin.shell: dnf update -y

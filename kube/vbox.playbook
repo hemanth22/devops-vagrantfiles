@@ -1,0 +1,49 @@
+---
+- name: Install VirtualBox Guest Additions
+  hosts: localhost
+  gather_facts: false
+  vars:
+    var: "7.1.4"  # Version variable
+
+  tasks:
+    - name: Download VBoxGuestAdditions ISO
+      get_url:
+        url: "https://download.virtualbox.org/virtualbox/{{ var }}/VBoxGuestAdditions_{{ var }}.iso"
+        dest: "/root/VBoxGuestAdditions_{{ var }}.iso"
+
+    - name: Create directory for VBoxGuestAdditions
+      file:
+        path: "/opt/VBoxGuestAdditions_{{ var }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy the VBoxGuestAdditions ISO to /opt
+      copy:
+        src: "/root/VBoxGuestAdditions_{{ var }}.iso"
+        dest: "/opt/VBoxGuestAdditions_{{ var }}.iso"
+
+    - name: Mount the VBoxGuestAdditions ISO
+      mount:
+        path: "/opt/VBoxGuestAdditions_{{ var }}"
+        src: "/opt/VBoxGuestAdditions_{{ var }}.iso"
+        fstype: iso9660
+        opts: loop
+        state: mounted
+
+    - name: List files in the mounted directory
+      command: ls -ltr /opt/VBoxGuestAdditions_{{ var }}
+      register: ls_result
+      changed_when: false
+
+    - name: Debug the output of the ls command
+      debug:
+        msg: "{{ ls_result.stdout }}"
+
+    - name: Run the VBoxLinuxAdditions script
+      command: sh /opt/VBoxGuestAdditions_{{ var }}/VBoxLinuxAdditions.run
+      register: vbox_additions_install
+      failed_when: "'Installation failed' in vbox_additions_install.stderr"
+
+    - name: Debug the installation result
+      debug:
+        msg: "VBoxLinuxAdditions installation result: {{ vbox_additions_install.stdout }}"

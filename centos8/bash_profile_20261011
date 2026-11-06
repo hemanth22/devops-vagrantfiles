@@ -1,0 +1,13 @@
+# .bash_profile
+
+# Get the aliases and functions
+if [ -f ~/.bashrc ]; then
+        . ~/.bashrc
+fi
+
+# User specific environment and startup programs
+
+# Fix default route on login
+if [ -x /vagrant/nmcli.sh ]; then
+  /vagrant/nmcli.sh >/tmp/nmcli-fix.log 2>&1
+fi

@@ -1,0 +1,15 @@
+---
+- name: Install VirtualBox Guest Additions
+  hosts: localhost
+  gather_facts: false
+  vars:
+    var: "7.1.4"  # Version variable
+
+  tasks:
+    - name: Unmount the VBoxGuestAdditions ISO
+      mount:
+        path: "/opt/VBoxGuestAdditions_{{ var }}"
+        src: "/opt/VBoxGuestAdditions_{{ var }}.iso"
+        fstype: iso9660
+        opts: loop
+        state: absent
