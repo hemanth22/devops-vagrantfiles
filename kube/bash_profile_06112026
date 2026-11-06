@@ -1,0 +1,13 @@
+# .bash_profile
+
+# Get the aliases and functions
+if [ -f ~/.bashrc ]; then
+	. ~/.bashrc
+fi
+
+# User specific environment and startup programs
+
+# Re-pin default route to enp0s9 if NAT or host-only grabbed it
+if ip route show default | grep -qE 'dev (enp0s3|enp0s8)'; then
+  /vagrant/fix-default-route.sh
+fi

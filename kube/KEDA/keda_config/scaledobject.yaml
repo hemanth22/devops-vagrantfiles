@@ -1,0 +1,17 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+   name: http-app-scaledobject
+spec:
+   scaleTargetRef:
+      name: http-app
+   minReplicaCount: 1
+   maxReplicaCount: 3
+   pollingInterval: 15
+   cooldownPeriod: 300
+   triggers:
+      - type: prometheus
+        metadata:
+           serverAddress: http://prometheus-service.default.svc.cluster.local:9090
+           threshold: '5'
+           query: sum(rate(http_requests_total[1m])) 

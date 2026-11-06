@@ -1,0 +1,124 @@
+---
+- name: kubernetes v1.35 Install
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Disable all swaps from /proc/swaps
+      ansible.builtin.shell: swapoff -a
+
+    - name: Backup file system
+      ansible.builtin.shell: cp -vf /etc/fstab /etc/fstab.backup
+
+    - name: Interpreting file system configuration
+      ansible.builtin.shell: sed -i '/swap/d' /etc/fstab
+
+    - name: Disable linux kernel
+      ansible.builtin.shell: setenforce 0
+
+    - name: Interpreting linux kernel to permissive
+      ansible.builtin.shell: sed -i 's/^SELINUX=enforcing$/SELINUX=permissive/' /etc/selinux/config
+
+    - name: Configure k8s.conf under modules
+      ansible.builtin.file:
+       path: /etc/modules-load.d/k8s.conf
+       state: touch
+
+    - name: Load Kernel Modules for k8s
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k8s.conf
+        content: |
+          overlay
+          br_netfilter
+
+    - name: Configure kernel module for overlay
+      ansible.builtin.shell: modprobe overlay
+
+    - name: Configure kernel module for br_netfilter
+      ansible.builtin.shell: modprobe br_netfilter
+
+    - name: Configure k8s under sysctl file
+      ansible.builtin.file:
+       path: /etc/sysctl.d/k8s.conf
+       state: touch
+
+    - name: Configure bridge call
+      ansible.builtin.blockinfile:
+        path: "/etc/sysctl.d/k8s.conf"
+        block: |
+          net.ipv4.ip_forward = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+          net.bridge.bridge-nf-call-iptables = 1
+
+    - name: Configure k8s files with system control
+      ansible.builtin.shell: sysctl --system
+
+    - name: Adding docker-ce.repo
+      ansible.builtin.shell: dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+
+    - name: Install the latest version of containerd
+      ansible.builtin.dnf:
+        name: containerd.io
+        state: latest
+
+    - name: Ensure /etc/containerd exists
+      ansible.builtin.file:
+        path: /etc/containerd
+        state: directory
+        mode: '0755'
+
+    - name: ContainerD configuration
+      ansible.builtin.shell: containerd config default | tee /etc/containerd/config.toml >/dev/null 2>&1
+      args:
+        executable: /bin/bash
+
+    - name: Update containerd cgroup config
+      ansible.builtin.shell: sed -i 's/SystemdCgroup \= false/SystemdCgroup \= true/g' /etc/containerd/config.toml
+
+    - name: Stopped containerd service
+      ansible.builtin.systemd:
+        name: containerd
+        state: stopped
+
+    - name: Started containerd service
+      ansible.builtin.systemd:
+        name: containerd
+        state: started
+
+    - name: Enabled containerd service
+      ansible.builtin.systemd:
+        name: containerd
+        enabled: true
+        masked: false
+
+    - name: Configure YUM Repo for kubernetes
+      ansible.builtin.blockinfile:
+        path: "/etc/yum.repos.d/kubernetes.repo"
+        block: |
+          [kubernetes]
+          name=Kubernetes
+          baseurl=https://pkgs.k8s.io/core:/stable:/v1.32/rpm/
+          enabled=1
+          gpgcheck=1
+          gpgkey=https://pkgs.k8s.io/core:/stable:/v1.32/rpm/repodata/repomd.xml.key
+          exclude=kubelet kubeadm kubectl cri-tools kubernetes-cni
+        create: true
+
+    - name: Install kubelet, kubeadm, kubectl
+      ansible.builtin.dnf:
+        name: "{{ item }}"
+        state: present
+        disable_excludes: all
+        exclude: "kubernetes"
+      loop:
+        - kubelet
+        - kubeadm
+        - kubectl
+
+    - name: Started kubelet service
+      ansible.builtin.systemd:
+        name: kubelet
+        state: started
+        enabled: true
+        masked: false

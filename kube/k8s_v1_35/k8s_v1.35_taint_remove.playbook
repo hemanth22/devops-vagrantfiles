@@ -1,0 +1,9 @@
+---
+- name: kubernetes v1.35.0 Remove taint
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Ensure to remove taint
+      ansible.builtin.shell: kubectl taint nodes --all node-role.kubernetes.io/control-plane-

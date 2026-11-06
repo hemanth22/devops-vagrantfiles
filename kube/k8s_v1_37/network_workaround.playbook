@@ -1,0 +1,28 @@
+---
+- name: kubernetes v1.37.0 network workaround
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create containerd systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/containerd.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Disable post-quantum TLS key exchange in containerd (middlebox workaround)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/containerd.service.d/10-tls-no-pq.conf
+        content: |
+          [Service]
+          Environment="GODEBUG=tlsmlkem=0,tlskyber=0"
+        mode: "0644"
+      register: containerd_dropin
+
+    - name: Restart containerd if the drop-in changed
+      ansible.builtin.systemd_service:
+        name: containerd
+        state: restarted
+        daemon_reload: true
+      when: containerd_dropin.changed

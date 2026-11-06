@@ -1,0 +1,121 @@
+---
+- name: kubernetes v1.37
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install the latest version of yum utils
+      ansible.builtin.dnf:
+        name: yum-utils
+        state: latest
+
+    - name: Install the latest version of nfs utils
+      ansible.builtin.dnf:
+        name: nfs-utils
+        state: latest
+
+    - name: Install the latest version of bash-completion
+      ansible.builtin.dnf:
+        name: bash-completion
+        state: latest
+
+    - name: Install the latest version of git
+      ansible.builtin.dnf:
+        name: git
+        state: latest
+
+    - name: Install the latest version of epel-release
+      ansible.builtin.dnf:
+        name: epel-release
+        state: latest
+
+    - name: Install the latest version of device-mapper-persistent-data
+      ansible.builtin.dnf:
+        name: device-mapper-persistent-data
+        state: latest
+
+    - name: Install the latest version of lvm2
+      ansible.builtin.dnf:
+        name: lvm2
+        state: latest
+
+    - name: Install the latest version of wget
+      ansible.builtin.dnf:
+        name: wget
+        state: latest
+
+    - name: Install the latest version of curl 
+      ansible.builtin.dnf:
+        name: curl
+        state: latest
+
+    - name: Install the latest version of jq
+      ansible.builtin.dnf:
+        name: jq
+        state: latest
+
+    - name: Install the latest version of tar
+      ansible.builtin.dnf:
+        name: tar
+        state: latest
+
+    - name: Install the latest version of perl
+      ansible.builtin.dnf:
+        name: perl
+        state: latest
+
+    - name: Install the latest version of perl-Digest-SHA
+      ansible.builtin.dnf:
+        name: perl-Digest-SHA
+        state: latest
+
+    - name: Stopped firewalld service
+      ansible.builtin.systemd:
+        name: firewalld
+        state: stopped
+
+    - name: Stopped firewalld service
+      ansible.builtin.systemd:
+        name: firewalld
+        enabled: false
+        masked: true
+
+    - name: Ensure dnf-plugins-core is installed
+      ansible.builtin.dnf:
+        name: dnf-plugins-core
+        state: present
+
+    - name: Enable the CRB repository via shell
+      ansible.builtin.shell: dnf config-manager --set-enabled crb
+      register: crb_result
+
+    - name: Install the latest version of net-tools
+      ansible.builtin.dnf:
+        name: net-tools
+        state: latest
+
+    - name: Install the latest version of bind-utils
+      ansible.builtin.dnf:
+        name: bind-utils
+        state: latest
+
+    - name: Install the latest version of traceroute
+      ansible.builtin.dnf:
+        name: traceroute
+        state: latest
+
+    - name: Install the latest version of tcpdump
+      ansible.builtin.dnf:
+        name: tcpdump
+        state: latest
+
+    - name: Install the latest version of netcat
+      ansible.builtin.dnf:
+        name: netcat
+        state: latest
+
+    - name: Install the latest version of nmap-ncat
+      ansible.builtin.dnf:
+        name: nmap-ncat
+        state: latest

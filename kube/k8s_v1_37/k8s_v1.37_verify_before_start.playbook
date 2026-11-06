@@ -1,0 +1,21 @@
+---
+# Run: ansible-playbook -i localhost, -c local check-k8s-rpms.yml
+- name: Check Kubernetes packages
+  hosts: localhost
+  gather_facts: false
+
+  tasks:
+    - name: Query installed kubelet, kubeadm, kubectl
+      ansible.builtin.command: rpm -q kubelet kubeadm kubectl
+      register: k8s_rpms
+      changed_when: false
+      failed_when: false
+
+    - name: Show installed versions
+      ansible.builtin.debug:
+        var: k8s_rpms.stdout_lines
+
+    - name: Fail if any package is missing
+      ansible.builtin.fail:
+        msg: "Missing package(s): {{ k8s_rpms.stdout_lines | select('search', 'not installed') | list }}"
+      when: k8s_rpms.rc != 0

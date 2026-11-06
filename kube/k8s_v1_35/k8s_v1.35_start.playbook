@@ -1,0 +1,37 @@
+---
+- name: kubernetes v1.35.0 SpinUp
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Just force systemd to reread configs
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Start kubernetes cluster
+      ansible.builtin.shell: kubeadm init  --pod-network-cidr=10.244.0.0/16 --kubernetes-version=1.32.11 --ignore-preflight-errors all
+
+    - name: Create a directory for ~/.kube if it does not exist
+      ansible.builtin.file:
+        path: $HOME/.kube
+        state: directory
+        mode: '0755'
+
+    - name: Copy kubernetes admin conf file to home directory
+      ansible.builtin.copy:
+        src: /etc/kubernetes/admin.conf
+        dest: $HOME/.kube/config
+
+    - name: Change file ownership, group to root
+      ansible.builtin.file:
+        path: $HOME/.kube/config
+        owner: root
+        group: root
+
+    - name: Ensure to export kubeconfig
+      ansible.builtin.shell: |
+        echo "[SUB TASK 1.1] update bash configuration"
+        echo "export KUBECONFIG=/etc/kubernetes/admin.conf" >> ~/.bashrc
+        echo "[SUB TASK 1.2] update bash profile"
+        source ~/.bash_profile

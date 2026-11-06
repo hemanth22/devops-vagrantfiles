@@ -1,0 +1,37 @@
+echo "[TASK 1] Update packages"
+    dnf -y update
+    #dnf distro-sync -y
+    yum install -y kernel-headers
+    yum install -y gcc make perl bzip2 elfutils-libelf-devel wget patch libgomp glibc-headers glibc-devel
+    yum install -y kernel-devel
+    echo "[TASK 2] Verify packages"
+    rpm -q kernel-devel kernel-headers gcc make perl bzip2 elfutils-libelf-devel wget binutils patch libgomp glibc-headers glibc-devel
+clear
+ls -ltr
+clear
+wget https://download.virtualbox.org/virtualbox/7.2.4/VBoxGuestAdditions_7.2.4.iso
+mkdir -p /opt/VBoxGuestAdditions_7.2.4
+cp /root/VBoxGuestAdditions_7.2.4.iso /opt
+mount -o loop /opt/VBoxGuestAdditions_7.2.4.iso /opt/VBoxGuestAdditions_7.2.4
+cd /opt/VBoxGuestAdditions_7.2.4
+ls
+sh ./VBoxLinuxAdditions.run
+exit
+ls -ltr
+rm -v VBoxGuestAdditions_7.2.4.iso
+cd /opt/
+ls -ltr
+rm -v VBoxGuestAdditions_7.2.4.iso 
+clear
+ls -ltr
+exit
+dnf install -y cloud-utils-growpart
+lsblk
+growpart /dev/vda 5
+lsblk
+growpart /dev/sda 5
+xfs_growfs /dev/vda1
+xfs_growfs /dev/sda5
+df -BG
+df -hT
+exit

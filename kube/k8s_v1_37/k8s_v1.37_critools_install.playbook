@@ -1,0 +1,37 @@
+---
+- name: kubernetes v1.37.0 critools installation
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  vars:
+    containerd_socket: unix:///run/containerd/containerd.sock
+
+  tasks:
+    - name: Install cri-tools
+      ansible.builtin.dnf:
+        name: cri-tools
+        state: present
+        disable_excludes: all
+        exclude: "kubernetes"
+
+    - name: Write /etc/crictl.yaml
+      ansible.builtin.copy:
+        dest: /etc/crictl.yaml
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          runtime-endpoint: {{ containerd_socket }}
+          image-endpoint: {{ containerd_socket }}
+          timeout: 10
+
+    - name: List containers with crictl
+      ansible.builtin.command:
+        cmd: "{{ crictl_install_dir }}/crictl ps -a"
+      register: crictl_ps
+      changed_when: false
+ 
+    - name: Show crictl output
+      ansible.builtin.debug:
+        var: crictl_ps.stdout_lines

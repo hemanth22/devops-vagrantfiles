@@ -1,0 +1,135 @@
+---
+# kubeadm-reset.yml
+# Fully resets a kubeadm node (containerd runtime) and cleans leftovers.
+# Usage (inside the guest):  ansible-playbook -i localhost, -c local kubeadm-reset.yml
+# Requires only ansible-core (ansible.builtin modules): dnf install -y ansible-core
+
+- name: Reset kubeadm node and clean networking leftovers
+  hosts: all
+  become: true
+  gather_facts: false
+
+  vars:
+    cri_socket: unix:///run/containerd/containerd.sock
+    kubeconfig_paths:
+      - /root/.kube/config
+    cni_conf_dir: /etc/cni/net.d
+    iptables_bins:
+      - iptables
+      - ip6tables
+    iptables_tables:
+      - filter
+      - nat
+      - mangle
+
+  tasks:
+    - name: Run kubeadm reset
+      ansible.builtin.command:
+        cmd: "kubeadm reset -f --cri-socket {{ cri_socket }}"
+      register: kubeadm_reset
+      changed_when: true
+
+    # ---- CNI config and kubeconfig ----
+    - name: Find CNI config files
+      ansible.builtin.find:
+        paths: "{{ cni_conf_dir }}"
+        file_type: any
+        hidden: true
+      register: cni_files
+
+    - name: Remove CNI config files
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ cni_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Remove stale kubeconfig
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ kubeconfig_paths }}"
+
+    # ---- kube-proxy nftables tables ----
+    - name: Delete kube-proxy nftables tables
+      ansible.builtin.command:
+        cmd: "nft delete table {{ item }} kube-proxy"
+      loop:
+        - ip
+        - ip6
+      register: nft_del
+      changed_when: nft_del.rc == 0
+      failed_when: false
+
+    # ---- iptables / ip6tables (nft backend on EL10) ----
+    - name: Flush iptables/ip6tables rules
+      ansible.builtin.command:
+        cmd: "{{ item.0 }} -t {{ item.1 }} -F"
+      loop: "{{ iptables_bins | product(iptables_tables) | list }}"
+      loop_control:
+        label: "{{ item.0 }} -t {{ item.1 }} -F"
+      changed_when: true
+
+    - name: Delete user-defined iptables/ip6tables chains
+      ansible.builtin.command:
+        cmd: "{{ item }} -X"
+      loop: "{{ iptables_bins }}"
+      changed_when: true
+
+    # ---- IPVS (only if ipvsadm is installed) ----
+    - name: Check for ipvsadm
+      ansible.builtin.shell:
+        cmd: command -v ipvsadm
+      register: ipvsadm_check
+      changed_when: false
+      failed_when: false
+
+    - name: Clear IPVS table
+      ansible.builtin.command:
+        cmd: ipvsadm --clear
+      when: ipvsadm_check.rc == 0
+      changed_when: true
+
+    # ---- Restart runtime and kubelet ----
+    - name: Stop kubelet
+      ansible.builtin.systemd_service:
+        name: kubelet
+        state: stopped
+
+    - name: Stop containerd
+      ansible.builtin.systemd_service:
+        name: containerd
+        state: stopped
+
+    - name: Start containerd
+      ansible.builtin.systemd_service:
+        name: containerd
+        state: started
+
+    - name: Start kubelet
+      ansible.builtin.systemd_service:
+        name: kubelet
+        state: started
+
+    - name: Show running containers (should be empty)
+      ansible.builtin.command:
+        cmd: ctr -n k8s.io containers ls
+      register: ctr_ps
+      changed_when: false
+      failed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        var: ctr_ps.stdout_lines
+
+    - name: Show running containers (should be empty)
+      ansible.builtin.command:
+        cmd: crictl ps -a
+      register: crictl_ps
+      changed_when: false
+      failed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        var: crictl_ps.stdout_lines
