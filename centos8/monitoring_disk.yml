@@ -1,0 +1,131 @@
+---
+# Creates a 2GB XFS partition on /dev/sdb and mounts it at /opt/monitoring.
+# Idempotent: safe to re-run. It will NOT reformat an existing filesystem.
+#
+# Requirements:
+#   ansible-galaxy collection install community.general ansible.posix
+#
+# Run inside the VM:
+#   ansible-playbook -i localhost, -c local monitoring_disk.yml
+# Run from a control node:
+#   ansible-playbook -i <vm-ip>, -u vagrant -b monitoring_disk.yml
+
+- name: Provision /opt/monitoring on a dedicated partition
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    disk_device: /dev/sdb
+    part_number: 1
+    part_name: monitoring
+    part_start: 1MiB
+    part_end: 2049MiB          # ~2 GiB
+    fs_type: xfs
+    fs_label: monitoring
+    mount_point: /opt/monitoring
+    mount_opts: defaults,nofail
+    part_device: "{{ disk_device }}{{ part_number }}"
+
+  tasks:
+    - name: Check that the target disk exists
+      ansible.builtin.stat:
+        path: "{{ disk_device }}"
+      register: disk_stat
+
+    - name: Fail if the disk is missing
+      ansible.builtin.assert:
+        that: disk_stat.stat.exists and disk_stat.stat.isblk
+        fail_msg: "{{ disk_device }} not found or not a block device"
+
+    # dnf install parted
+    - name: Install parted and xfsprogs
+      ansible.builtin.dnf:
+        name:
+          - parted
+          - xfsprogs
+        state: present
+
+    # parted mklabel gpt + mkpart monitoring xfs 1MiB 2049MiB
+    - name: Create GPT partition {{ part_device }}
+      community.general.parted:
+        device: "{{ disk_device }}"
+        label: gpt
+        number: "{{ part_number }}"
+        name: "{{ part_name }}"
+        part_start: "{{ part_start }}"
+        part_end: "{{ part_end }}"
+        unit: MiB
+        state: present
+      register: part_result
+
+    # partprobe /dev/sdb && udevadm settle
+    - name: Re-read partition table and wait for udev
+      ansible.builtin.shell: partprobe {{ disk_device }} && udevadm settle
+      when: part_result.changed
+      changed_when: false
+
+    # lsblk /dev/sdb
+    - name: Show disk layout
+      ansible.builtin.command: lsblk {{ disk_device }}
+      register: lsblk_out
+      changed_when: false
+
+    - name: Print lsblk
+      ansible.builtin.debug:
+        var: lsblk_out.stdout_lines
+
+    # mkfs.xfs -L monitoring /dev/sdb1  (skipped if a filesystem already exists)
+    - name: Create XFS filesystem on {{ part_device }}
+      community.general.filesystem:
+        dev: "{{ part_device }}"
+        fstype: "{{ fs_type }}"
+        opts: "-L {{ fs_label }}"
+        force: false
+
+    # blkid /dev/sdb1
+    - name: Get filesystem UUID
+      ansible.builtin.command: blkid -s UUID -o value {{ part_device }}
+      register: blkid_out
+      changed_when: false
+
+    - name: Ensure mount point exists
+      ansible.builtin.file:
+        path: "{{ mount_point }}"
+        state: directory
+        mode: "0755"
+
+    # echo 'UUID=... /opt/monitoring xfs defaults,nofail 0 0' >> /etc/fstab + mount -a
+    - name: Add fstab entry and mount
+      ansible.posix.mount:
+        path: "{{ mount_point }}"
+        src: "UUID={{ blkid_out.stdout }}"
+        fstype: "{{ fs_type }}"
+        opts: "{{ mount_opts }}"
+        dump: 0
+        passno: 0
+        state: mounted
+      register: mount_result
+
+    # systemctl daemon-reload (systemd regenerates mount units from fstab)
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: mount_result.changed
+
+    # restorecon -Rv /opt/monitoring
+    - name: Restore SELinux context on mount point
+      ansible.builtin.command: restorecon -Rv {{ mount_point }}
+      register: restorecon_out
+      changed_when: "'Relabeled' in restorecon_out.stdout"
+      when: ansible_selinux.status | default('disabled') == 'enabled'
+
+    # df -hT
+    - name: Verify mount
+      ansible.builtin.command: df -hT {{ mount_point }}
+      register: df_out
+      changed_when: false
+
+    - name: Print df
+      ansible.builtin.debug:
+        var: df_out.stdout_lines
